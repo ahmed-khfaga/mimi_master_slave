@@ -36,6 +36,7 @@ func main() {
 	http.HandleFunc("/replicate", replicateHandler)
 	http.HandleFunc("/replicate-create", replicateCreateHandler)
 	http.HandleFunc("/drop-table", dropTableHandler)
+	http.HandleFunc("/replicate-drop", replicateDropHandler)
 	http.HandleFunc("/delete", deleteHandler)
 	http.HandleFunc("/replicate-delete", replicateDeleteHandler)
 
@@ -75,8 +76,9 @@ func replicateCreateTable(data []byte) {
 	for _, slave := range slaves {
 		_, err := http.Post(slave+"/replicate-create", "application/json", bytes.NewBuffer(data))
 		if err != nil {
-			fmt.Println("Slave down:", slave)
-			continue // kml 3ady brdo
+			fmt.Println("fail:", slave)
+		} else {
+			fmt.Println("success:", slave)
 		}
 	}
 }
@@ -124,12 +126,22 @@ func insertHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func replicateToSlaves(data []byte) {
+	ch := make(chan string)
+
 	for _, slave := range slaves {
-		_, err := http.Post(slave+"/replicate", "application/json", bytes.NewBuffer(data))
-		if err != nil {
-			fmt.Println("Slave down:", slave)
-			continue // kml 3ady
-		}
+		go func(s string) {
+			_, err := http.Post(s+"/replicate", "application/json", bytes.NewBuffer(data))
+			if err != nil {
+				ch <- " fail: " + s
+				return
+			}
+			ch <- " success: " + s
+		}(slave)
+	}
+
+	// hna ngeb result brdo
+	for i := 0; i < len(slaves); i++ {
+		fmt.Println(<-ch)
 	}
 }
 
@@ -183,8 +195,22 @@ func dropTableHandler(w http.ResponseWriter, r *http.Request) {
 
 	// replicate
 	body, _ := json.Marshal(req)
+	ch := make(chan string)
+
 	for _, slave := range slaves {
-		http.Post(slave+"/replicate-drop", "application/json", bytes.NewBuffer(body))
+		go func(s string) {
+			_, err := http.Post(s+"/replicate-drop", "application/json", bytes.NewBuffer(body))
+			if err != nil {
+				ch <- " drop fail: " + s
+				return
+			}
+			ch <- " drop success: " + s
+		}(slave)
+	}
+
+	// collect results
+	for i := 0; i < len(slaves); i++ {
+		fmt.Println(<-ch)
 	}
 
 	w.Write([]byte("Table dropped"))
@@ -225,8 +251,22 @@ func deleteHandler(w http.ResponseWriter, r *http.Request) {
 
 	// replicate
 	body, _ := json.Marshal(req)
+	ch := make(chan string)
+
 	for _, slave := range slaves {
-		http.Post(slave+"/replicate-delete", "application/json", bytes.NewBuffer(body))
+		go func(s string) {
+			_, err := http.Post(s+"/replicate-delete", "application/json", bytes.NewBuffer(body))
+			if err != nil {
+				ch <- " delete fail: " + s
+				return
+			}
+			ch <- " delete success: " + s
+		}(slave)
+	}
+
+	// collect results
+	for i := 0; i < len(slaves); i++ {
+		fmt.Println(<-ch)
 	}
 
 	w.Write([]byte("Row deleted"))

@@ -1,23 +1,29 @@
 using Microsoft.Data.SqlClient;
+using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);
-
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+string connectionString = "Server=.;Database=node_dotnet;Trusted_Connection=True;TrustServerCertificate=True;";
 
-
+/////////////////////////////////////////////////
+// INSERT (replicate)
+/////////////////////////////////////////////////
 app.MapPost("/replicate", async (HttpContext context) =>
 {
     var data = await context.Request.ReadFromJsonAsync<InsertRequest>();
 
-    var table = data.table;
-    var record = data.record;
+    if (data == null || data.record == null || string.IsNullOrEmpty(data.table))
+    {
+        Console.WriteLine(" Invalid INSERT request");
+        return Results.BadRequest("Invalid insert data");
+    }
 
-    var connectionString = "Server=.;Database=node_dotnet;Trusted_Connection=True;TrustServerCertificate=True;";
+    Console.WriteLine(" INSERT:");
+    Console.WriteLine(JsonSerializer.Serialize(data));
+
     using var conn = new SqlConnection(connectionString);
     await conn.OpenAsync();
 
@@ -25,7 +31,7 @@ app.MapPost("/replicate", async (HttpContext context) =>
     string values = "";
 
     int i = 0;
-    foreach (var item in record)
+    foreach (var item in data.record)
     {
         if (i > 0)
         {
@@ -38,7 +44,7 @@ app.MapPost("/replicate", async (HttpContext context) =>
         i++;
     }
 
-    var query = $"INSERT INTO {table} ({columns}) VALUES ({values})";
+    var query = $"INSERT INTO {data.table} ({columns}) VALUES ({values})";
 
     Console.WriteLine("Executing:", query);
 
@@ -48,34 +54,50 @@ app.MapPost("/replicate", async (HttpContext context) =>
     return Results.Ok("Inserted in .NET DB");
 });
 
+/////////////////////////////////////////////////
+// CREATE TABLE (replicate)
+/////////////////////////////////////////////////
 app.MapPost("/replicate-create", async (HttpContext context) =>
 {
     var data = await context.Request.ReadFromJsonAsync<CreateTableRequest>();
 
-    string tableName = data.name;
-    var columns = data.columns;
+    if (data == null || string.IsNullOrEmpty(data.name) || data.columns == null || data.columns.Count == 0)
+    {
+        Console.WriteLine(" Invalid CREATE request");
+        return Results.BadRequest("Invalid create data");
+    }
 
-    var connectionString = "Server=.;Database=node_dotnet;Trusted_Connection=True;TrustServerCertificate=True;";
+    Console.WriteLine(" CREATE:");
+    Console.WriteLine(JsonSerializer.Serialize(data));
+
     using var conn = new SqlConnection(connectionString);
     await conn.OpenAsync();
 
     string cols = "";
-    for (int i = 0; i < columns.Count; i++)
+    for (int i = 0; i < data.columns.Count; i++)
     {
         if (i > 0) cols += ", ";
-        cols += $"{columns[i]} NVARCHAR(100)";
+        cols += $"{data.columns[i]} NVARCHAR(100)";
     }
 
-    var query = $"CREATE TABLE {tableName} ({cols})";
+    var query = $@"
+    IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = '{data.name}')
+    BEGIN
+        CREATE TABLE {data.name} ({cols})
+    END
+    ";
 
     Console.WriteLine("Executing:", query);
 
     var cmd = new SqlCommand(query, conn);
     await cmd.ExecuteNonQueryAsync();
 
-    return Results.Ok("Created in DB");
+    return Results.Ok("Table created in .NET DB");
 });
 
+/////////////////////////////////////////////////
+// SELECT
+/////////////////////////////////////////////////
 app.MapGet("/select", async (HttpContext context) =>
 {
     var table = context.Request.Query["table"].ToString();
@@ -83,7 +105,6 @@ app.MapGet("/select", async (HttpContext context) =>
     if (string.IsNullOrEmpty(table))
         return Results.BadRequest("Table name required");
 
-    var connectionString = "Server=.;Database=node_dotnet;Trusted_Connection=True;TrustServerCertificate=True;";
     using var conn = new SqlConnection(connectionString);
     await conn.OpenAsync();
 
@@ -111,15 +132,17 @@ app.MapGet("/select", async (HttpContext context) =>
 
 app.Run();
 
-
+/////////////////////////////////////////////////
+// MODELS
+/////////////////////////////////////////////////
 class CreateTableRequest
 {
-    public string name { get; set; }
-    public List<string> columns { get; set; }
+    public string name { get; set; } = "";
+    public List<string> columns { get; set; } = new();
 }
 
 class InsertRequest
 {
-    public string table { get; set; }
-    public Dictionary<string, string> record { get; set; }
+    public string table { get; set; } = "";
+    public Dictionary<string, string> record { get; set; } = new();
 }

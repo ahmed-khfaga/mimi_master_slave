@@ -1,0 +1,24 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.5.2.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "dotnet-slave", "dotnet-slave\dotnet-slave.csproj", "{868E4BBF-0F5D-B21B-BB5F-469B13EDF294}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{868E4BBF-0F5D-B21B-BB5F-469B13EDF294}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{868E4BBF-0F5D-B21B-BB5F-469B13EDF294}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{868E4BBF-0F5D-B21B-BB5F-469B13EDF294}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{868E4BBF-0F5D-B21B-BB5F-469B13EDF294}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {FEE43A80-30EE-4E08-9201-2345371BBE33}
+	EndGlobalSection
+EndGlobal

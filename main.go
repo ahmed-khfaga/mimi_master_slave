@@ -13,6 +13,7 @@ var isMaster bool
 var slaves = []string{
 	"http://localhost:8001",
 	"http://localhost:8002",
+	"http://localhost:5235",
 }
 
 func main() {
@@ -204,7 +205,7 @@ func replicateDropHandler(w http.ResponseWriter, r *http.Request) {
 func deleteHandler(w http.ResponseWriter, r *http.Request) {
 
 	if !isMaster {
-		w.Write([]byte("❌ Delete not allowed on slave"))
+		w.Write([]byte(" Delete not allowed on slave"))
 		return
 	}
 

@@ -10,6 +10,8 @@ import (
 
 var isMaster bool
 
+const masterKey = "12345"
+
 var slaves = []string{
 	"http://localhost:8001",
 	"http://localhost:8002",
@@ -74,7 +76,20 @@ func createTableHandler(w http.ResponseWriter, r *http.Request) {
 
 func replicateCreateTable(data []byte) {
 	for _, slave := range slaves {
-		_, err := http.Post(slave+"/replicate-create", "application/json", bytes.NewBuffer(data))
+
+		req, _ := http.NewRequest(
+			"POST",
+			slave+"/replicate-create",
+			bytes.NewBuffer(data),
+		)
+
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Master-Key", masterKey)
+
+		client := &http.Client{}
+
+		_, err := client.Do(req)
+
 		if err != nil {
 			fmt.Println("fail:", slave)
 		} else {
@@ -84,6 +99,13 @@ func replicateCreateTable(data []byte) {
 }
 
 func replicateCreateHandler(w http.ResponseWriter, r *http.Request) {
+
+	if r.Header.Get("X-Master-Key") != masterKey {
+		w.WriteHeader(http.StatusForbidden)
+		w.Write([]byte(" Forbidden"))
+		return
+	}
+
 	var req struct {
 		Name    string   `json:"name"`
 		Columns []string `json:"columns"`
@@ -130,7 +152,17 @@ func replicateToSlaves(data []byte) {
 
 	for _, slave := range slaves {
 		go func(s string) {
-			_, err := http.Post(s+"/replicate", "application/json", bytes.NewBuffer(data))
+
+			req, _ := http.NewRequest(
+				"POST",
+				s+"/replicate",
+				bytes.NewBuffer(data),
+			)
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("X-Master-Key", masterKey)
+			client := &http.Client{}
+			_, err := client.Do(req)
+
 			if err != nil {
 				ch <- " fail: " + s
 				return
@@ -138,14 +170,19 @@ func replicateToSlaves(data []byte) {
 			ch <- " success: " + s
 		}(slave)
 	}
-
-	// hna ngeb result brdo
+	// collect results
 	for i := 0; i < len(slaves); i++ {
 		fmt.Println(<-ch)
 	}
 }
 
 func replicateHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("X-Master-Key") != masterKey {
+		w.WriteHeader(http.StatusForbidden)
+		w.Write([]byte(" Forbidden"))
+		return
+	}
+
 	var req struct {
 		Table  string            `json:"table"`
 		Record map[string]string `json:"record"`
@@ -199,7 +236,18 @@ func dropTableHandler(w http.ResponseWriter, r *http.Request) {
 
 	for _, slave := range slaves {
 		go func(s string) {
-			_, err := http.Post(s+"/replicate-drop", "application/json", bytes.NewBuffer(body))
+			req, _ := http.NewRequest(
+				"POST",
+				s+"/replicate-drop",
+				bytes.NewBuffer(body),
+			)
+
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("X-Master-Key", masterKey)
+
+			client := &http.Client{}
+
+			_, err := client.Do(req)
 			if err != nil {
 				ch <- " drop fail: " + s
 				return
@@ -217,6 +265,13 @@ func dropTableHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func replicateDropHandler(w http.ResponseWriter, r *http.Request) {
+
+	if r.Header.Get("X-Master-Key") != masterKey {
+		w.WriteHeader(http.StatusForbidden)
+		w.Write([]byte(" Forbidden"))
+		return
+	}
+
 	var req struct {
 		Table string `json:"table"`
 	}
@@ -255,7 +310,18 @@ func deleteHandler(w http.ResponseWriter, r *http.Request) {
 
 	for _, slave := range slaves {
 		go func(s string) {
-			_, err := http.Post(s+"/replicate-delete", "application/json", bytes.NewBuffer(body))
+			req, _ := http.NewRequest(
+				"POST",
+				s+"/replicate-drop",
+				bytes.NewBuffer(body),
+			)
+
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("X-Master-Key", masterKey)
+
+			client := &http.Client{}
+
+			_, err := client.Do(req)
 			if err != nil {
 				ch <- " delete fail: " + s
 				return
@@ -273,6 +339,13 @@ func deleteHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func replicateDeleteHandler(w http.ResponseWriter, r *http.Request) {
+
+	if r.Header.Get("X-Master-Key") != masterKey {
+		w.WriteHeader(http.StatusForbidden)
+		w.Write([]byte(" Forbidden"))
+		return
+	}
+
 	var req struct {
 		Table string `json:"table"`
 		ID    string `json:"id"`

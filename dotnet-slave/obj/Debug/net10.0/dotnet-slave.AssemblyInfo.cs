@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("dotnet-slave")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a636a22ab61d8a827dc1cea48252fb9dde6d0882")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+363e0f52b186f721b6ec4ce8836c36878e5e9e33")]
 [assembly: System.Reflection.AssemblyProductAttribute("dotnet-slave")]
 [assembly: System.Reflection.AssemblyTitleAttribute("dotnet-slave")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

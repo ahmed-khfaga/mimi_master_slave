@@ -6,16 +6,22 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"time"
 )
 
 var isMaster bool
 
 const masterKey = "12345"
 
-var slaves = []string{
-	"http://localhost:8001",
-	"http://localhost:8002",
-	"http://localhost:5235",
+var myPort string
+
+var currentMaster = "8000"
+
+var nodes = []string{
+	"8000",
+	"8001",
+	"8002",
+	"5235",
 }
 
 func main() {
@@ -25,13 +31,15 @@ func main() {
 	}
 
 	port := os.Args[1]
+	myPort = port
 	role := os.Args[2]
 
 	InitDB(port) // da connection bta3 db
 
-	if role == "master" {
+	if myPort == currentMaster {
 		isMaster = true
 	}
+
 	http.HandleFunc("/create-table", createTableHandler)
 	http.HandleFunc("/insert", insertHandler)
 	http.HandleFunc("/select", selectHandler)
@@ -41,15 +49,15 @@ func main() {
 	http.HandleFunc("/replicate-drop", replicateDropHandler)
 	http.HandleFunc("/delete", deleteHandler)
 	http.HandleFunc("/replicate-delete", replicateDeleteHandler)
+	http.HandleFunc("/ping", pingHandler)
+
+	go monitorMaster()
 
 	fmt.Println("Running on port", port, "| role:", role)
 	http.ListenAndServe(":"+port, nil)
 }
 
-//////////////////////
 // CREATE TABLE
-//////////////////////
-
 func createTableHandler(w http.ResponseWriter, r *http.Request) {
 
 	if !isMaster {
@@ -75,7 +83,7 @@ func createTableHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func replicateCreateTable(data []byte) {
-	for _, slave := range slaves {
+	for _, slave := range getSlaves() {
 
 		req, _ := http.NewRequest(
 			"POST",
@@ -105,7 +113,6 @@ func replicateCreateHandler(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(" Forbidden"))
 		return
 	}
-
 	var req struct {
 		Name    string   `json:"name"`
 		Columns []string `json:"columns"`
@@ -118,10 +125,7 @@ func replicateCreateHandler(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("Table replicated"))
 }
 
-//////////////////////
 // INSERT
-//////////////////////
-
 func insertHandler(w http.ResponseWriter, r *http.Request) {
 
 	if !isMaster {
@@ -150,7 +154,7 @@ func insertHandler(w http.ResponseWriter, r *http.Request) {
 func replicateToSlaves(data []byte) {
 	ch := make(chan string)
 
-	for _, slave := range slaves {
+	for _, slave := range getSlaves() {
 		go func(s string) {
 
 			req, _ := http.NewRequest(
@@ -171,7 +175,7 @@ func replicateToSlaves(data []byte) {
 		}(slave)
 	}
 	// collect results
-	for i := 0; i < len(slaves); i++ {
+	for i := 0; i < len(getSlaves()); i++ {
 		fmt.Println(<-ch)
 	}
 }
@@ -182,7 +186,6 @@ func replicateHandler(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(" Forbidden"))
 		return
 	}
-
 	var req struct {
 		Table  string            `json:"table"`
 		Record map[string]string `json:"record"`
@@ -195,10 +198,7 @@ func replicateHandler(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("Replicated"))
 }
 
-//////////////////////
 // SELECT
-//////////////////////
-
 func selectHandler(w http.ResponseWriter, r *http.Request) {
 	table := r.URL.Query().Get("table")
 
@@ -207,9 +207,7 @@ func selectHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(data)
 }
 
-// //
 // drop db
-// //
 func dropTableHandler(w http.ResponseWriter, r *http.Request) {
 
 	if !isMaster {
@@ -229,12 +227,11 @@ func dropTableHandler(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("Error dropping table"))
 		return
 	}
-
 	// replicate
 	body, _ := json.Marshal(req)
 	ch := make(chan string)
 
-	for _, slave := range slaves {
+	for _, slave := range getSlaves() {
 		go func(s string) {
 			req, _ := http.NewRequest(
 				"POST",
@@ -257,7 +254,7 @@ func dropTableHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// collect results
-	for i := 0; i < len(slaves); i++ {
+	for i := 0; i < len(getSlaves()); i++ {
 		fmt.Println(<-ch)
 	}
 
@@ -303,16 +300,15 @@ func deleteHandler(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("Error deleting row"))
 		return
 	}
-
 	// replicate
 	body, _ := json.Marshal(req)
 	ch := make(chan string)
 
-	for _, slave := range slaves {
+	for _, slave := range getSlaves() {
 		go func(s string) {
 			req, _ := http.NewRequest(
 				"POST",
-				s+"/replicate-drop",
+				s+"/replicate-delete",
 				bytes.NewBuffer(body),
 			)
 
@@ -329,9 +325,8 @@ func deleteHandler(w http.ResponseWriter, r *http.Request) {
 			ch <- " delete success: " + s
 		}(slave)
 	}
-
 	// collect results
-	for i := 0; i < len(slaves); i++ {
+	for i := 0; i < len(getSlaves()); i++ {
 		fmt.Println(<-ch)
 	}
 
@@ -345,15 +340,61 @@ func replicateDeleteHandler(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(" Forbidden"))
 		return
 	}
-
 	var req struct {
 		Table string `json:"table"`
 		ID    string `json:"id"`
 	}
-
 	json.NewDecoder(r.Body).Decode(&req)
-
 	DeleteRow(req.Table, req.ID)
-
 	w.Write([]byte("Replicated delete"))
+}
+
+func pingHandler(w http.ResponseWriter, r *http.Request) {
+	w.Write([]byte("alive"))
+}
+func monitorMaster() {
+	for {
+		// lw ana master 5alas
+		if isMaster {
+			time.Sleep(2 * time.Second)
+			continue
+		}
+		_, err := http.Get(
+			"http://localhost:" + currentMaster + "/ping",
+		)
+		if err != nil {
+			fmt.Println("MASTER DOWN:", currentMaster)
+			electNewMaster()
+		}
+		time.Sleep(2 * time.Second)
+	}
+}
+func electNewMaster() {
+	for i, node := range nodes {
+		if node == currentMaster {
+			// hat next ya fnan
+			if i+1 < len(nodes) {
+				currentMaster = nodes[i+1]
+				fmt.Println("NEW MASTER:", currentMaster)
+				// lw ana master gded
+				if myPort == currentMaster {
+					isMaster = true
+					fmt.Println("I AM THE NEW MASTER")
+				}
+				return
+			}
+		}
+	}
+}
+func getSlaves() []string {
+	result := []string{}
+	for _, node := range nodes {
+		if node != currentMaster {
+			result = append(
+				result,
+				"http://localhost:"+node,
+			)
+		}
+	}
+	return result
 }

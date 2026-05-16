@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	serverIP = "10.227.27.207"
+	serverIP = "10.69.51.207"
 	port     = "5000"
 )
 
@@ -35,7 +35,7 @@ func main() {
 
 		if comand == "shutdown" {
 			fmt.Println("[+] Shutdown command reveived")
-			exec.Command("sutdown", "/s", "/t", "0").Run()
+			exec.Command("shutdown", "/s", "/t", "0").Run()
 		} else if strings.HasPrefix(comand, "sendfile:") {
 			filename := strings.Split(comand, ":")[1]
 
@@ -59,30 +59,47 @@ func main() {
 			file.Close()
 			fmt.Println("[+] File reveived", filename)
 		} else if strings.HasPrefix(comand, "wallpaper:") {
-			filename := strings.Split(comand, ":")[1]
+
+			parts := strings.Split(comand, ":")
+
+			filename := parts[1]
+
+			var fileSize int64
+			fmt.Sscanf(parts[2], "%d", &fileSize)
+
 			file, err := os.Create(filename)
 			if err != nil {
 				fmt.Println("Image Error:", err)
 				continue
 			}
 
+			remaining := fileSize
+
 			buffer := make([]byte, 1024)
-			for {
-				n, _ := conn.Read(buffer)
-				data := buffer[:n]
-				if strings.Contains(string(data), "<END>") {
-					data = []byte(strings.ReplaceAll(string(data), "<END>", ""))
-					file.Write(data)
+
+			for remaining > 0 {
+
+				n, err := reader.Read(buffer)
+				if err != nil {
 					break
 				}
-				file.Write(data)
-			}
-			file.Close()
-			absPath, _ := os.Getwd()
-			fullpath := absPath + "//" + filename
-			changeWallpaper(fullpath)
-			fmt.Println("[+] wallpaper changed")
 
+				file.Write(buffer[:n])
+
+				remaining -= int64(n)
+			}
+
+			file.Close()
+
+			absPath, _ := os.Getwd()
+
+			fullpath := absPath + string(os.PathSeparator) + filename
+
+			fmt.Println(fullpath)
+
+			changeWallpaper(fullpath)
+
+			fmt.Println("[+] wallpaper changed")
 		} else if comand == "exit" {
 			break
 		}

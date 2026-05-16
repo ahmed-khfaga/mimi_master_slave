@@ -98,11 +98,12 @@ func main() {
 
 			filename := filepath.Base(path)
 
-			conn.Write([]byte("wallpaper:" + filename + "\n"))
+			fileInfo, _ := file.Stat()
+			fileSize := fileInfo.Size()
+
+			conn.Write([]byte(fmt.Sprintf("wallpaper:%s:%d\n", filename, fileSize)))
 
 			io.Copy(conn, file)
-
-			conn.Write([]byte("<END>"))
 
 			fmt.Println("[+] Wallpaper sent")
 
